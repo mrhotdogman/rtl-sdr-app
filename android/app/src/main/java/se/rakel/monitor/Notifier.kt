@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes
 import android.net.Uri
+import android.os.Build
 import androidx.core.app.NotificationCompat
 
 /** "●●○○" – de fyra pluppar som text. */
@@ -134,9 +135,28 @@ object Notifier {
             .addAction(0, I18n.t(lang, "notif_stop"), stopIntent(ctx))
 
         // Android 16 Live Updates (visas i Samsung One UI 8 Now Bar). Ignoreras på äldre versioner.
+        // Extras sätts som reserv; på Android 16+ anropas även plattformens egna metoder.
         b.extras.putBoolean("android.requestPromotedOngoing", true)
         b.extras.putString("android.shortCriticalText", dots(level))
-        return b.build()
+        val base = b.build()
+        return promote(ctx, base, dots(level))
+    }
+
+    /**
+     * Anropar Android 16:s officiella setRequestPromotedOngoing/setShortCriticalText via reflektion
+     * (så att bygget inte kräver compileSdk 36). Misslyckas anropet returneras notisen oförändrad.
+     */
+    private fun promote(ctx: Context, n: Notification, chip: String): Notification {
+        if (Build.VERSION.SDK_INT < 36) return n
+        return try {
+            val pb = Notification.Builder.recoverBuilder(ctx, n)
+            val cls = Notification.Builder::class.java
+            cls.getMethod("setRequestPromotedOngoing", Boolean::class.javaPrimitiveType).invoke(pb, true)
+            cls.getMethod("setShortCriticalText", String::class.java).invoke(pb, chip)
+            pb.build()
+        } catch (_: Throwable) {
+            n
+        }
     }
 
     /** Varningsnotis som ger ljud/vibration (kanalen avgör ljudet). Ersätter föregående. */

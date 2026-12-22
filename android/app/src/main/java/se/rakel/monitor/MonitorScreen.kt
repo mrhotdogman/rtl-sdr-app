@@ -57,6 +57,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -99,6 +100,7 @@ private fun MonitorContent(
     val lang = LocalLang.current
     var showSettings by remember { mutableStateOf(false) }
     var showRegion by remember { mutableStateOf(false) }
+    var showDiag by remember { mutableStateOf(false) }
     var testMode by remember { mutableStateOf(st.running && st.testMode) }
     val band = settings.activeBand()
 
@@ -215,6 +217,7 @@ private fun MonitorContent(
         SettingsDialog(
             s = settings,
             onDismiss = { showSettings = false },
+            onDiag = { showDiag = true },
             onSave = {
                 onSettings(it)
                 showSettings = false
@@ -222,6 +225,8 @@ private fun MonitorContent(
             },
         )
     }
+
+    if (showDiag) DiagDialog(onDismiss = { showDiag = false })
 }
 
 @Composable
@@ -514,7 +519,7 @@ private fun RegionDialog(s: AppSettings, onDismiss: () -> Unit, onSave: (AppSett
 // ---------------------------------------------------------------- Inställningar
 
 @Composable
-private fun SettingsDialog(s: AppSettings, onDismiss: () -> Unit, onSave: (AppSettings) -> Unit) {
+private fun SettingsDialog(s: AppSettings, onDismiss: () -> Unit, onDiag: () -> Unit, onSave: (AppSettings) -> Unit) {
     val ctx = LocalContext.current
     var cur by remember { mutableStateOf(s) }
     var portText by remember { mutableStateOf(s.port.toString()) }
@@ -557,6 +562,9 @@ private fun SettingsDialog(s: AppSettings, onDismiss: () -> Unit, onSave: (AppSe
                 OutlinedButton(onClick = { SystemSettings.battery(ctx) }, modifier = Modifier.fillMaxWidth()) {
                     Text(tr("btn_battery"))
                 }
+                OutlinedButton(onClick = onDiag, modifier = Modifier.fillMaxWidth()) {
+                    Text(tr("btn_diag"))
+                }
                 Text(tr("bg_hint"), color = Muted, fontSize = 11.sp)
 
                 HorizontalDivider(Modifier.padding(vertical = 6.dp))
@@ -597,4 +605,24 @@ private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Un
         Text(label, Modifier.weight(1f), fontSize = 14.sp)
         Switch(checked = checked, onCheckedChange = onChange)
     }
+}
+
+@Composable
+private fun DiagDialog(onDismiss: () -> Unit) {
+    val ctx = LocalContext.current
+    val report = remember { NowBarDiag.report(ctx) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(tr("btn_diag")) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(report, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+                Text(tr("diag_hint"), color = Muted, fontSize = 12.sp)
+                OutlinedButton(onClick = { SystemSettings.liveNotifications(ctx) }, modifier = Modifier.fillMaxWidth()) {
+                    Text(tr("btn_live_settings"))
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(tr("btn_close")) } },
+    )
 }
