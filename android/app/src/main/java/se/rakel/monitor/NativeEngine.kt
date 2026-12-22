@@ -9,7 +9,7 @@ object NativeEngine {
     external fun nativeConfigure(
         host: String, port: Int, calOffsetDb: Double, levels: DoubleArray,
         minSnrDb: Double, bandStartMHz: Double, bandStopMHz: Double,
-        autoGain: Boolean, gainDb: Double,
+        autoGain: Boolean, gainDb: Double, channelKHz: Double,
     )
 
     external fun nativeStart(testMode: Boolean): Boolean

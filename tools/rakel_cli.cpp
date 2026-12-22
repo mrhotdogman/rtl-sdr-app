@@ -23,8 +23,11 @@ int main(int argc, char** argv) {
         else if (a == "--port" && i + 1 < argc) cfg.port = atoi(argv[++i]);
         else if (a == "--seconds" && i + 1 < argc) seconds = atof(argv[++i]);
         else if (a == "--cal" && i + 1 < argc) cfg.calOffsetDb = atof(argv[++i]);
+        else if (a == "--start" && i + 1 < argc) cfg.bandStartHz = atof(argv[++i]) * 1e6;
+        else if (a == "--stop" && i + 1 < argc) cfg.bandStopHz = atof(argv[++i]) * 1e6;
+        else if (a == "--channel" && i + 1 < argc) cfg.channelHz = atof(argv[++i]) * 1e3;
         else {
-            printf("Användning: %s [--test] [--selftest] [--seconds S] [--host H] [--port P] [--cal dB] [--downlink]\n", argv[0]);
+            printf("Användning: %s [--test] [--selftest] [--seconds S] [--host H] [--port P] [--cal dB] [--downlink] [--start MHz --stop MHz --channel kHz]\n", argv[0]);
             return 2;
         }
     }

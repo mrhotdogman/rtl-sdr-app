@@ -15,7 +15,7 @@ JNIEXPORT void JNICALL
 Java_se_rakel_monitor_NativeEngine_nativeConfigure(
     JNIEnv* env, jobject, jstring host, jint port, jdouble calOffsetDb,
     jdoubleArray levels, jdouble minSnrDb, jdouble bandStartMHz, jdouble bandStopMHz,
-    jboolean autoGain, jdouble gainDb) {
+    jboolean autoGain, jdouble gainDb, jdouble channelKHz) {
     rakel::Config c;
     const char* h = env->GetStringUTFChars(host, nullptr);
     c.host = h;
@@ -28,6 +28,7 @@ Java_se_rakel_monitor_NativeEngine_nativeConfigure(
     c.minSnrDb = minSnrDb;
     c.bandStartHz = bandStartMHz * 1e6;
     c.bandStopHz = bandStopMHz * 1e6;
+    c.channelHz = channelKHz * 1e3;
     c.autoGain = autoGain == JNI_TRUE;
     c.gainDb = gainDb;
     g_engine.configure(c);

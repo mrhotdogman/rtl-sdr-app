@@ -56,7 +56,7 @@ bool Engine::start(bool testMode) {
         st_ = Status();
         st_.running = true;
         st_.testMode = testMode;
-        st_.message = testMode ? "Startar testläge…" : "Ansluter till RTL-SDR…";
+        st_.message = testMode ? "msg.starting_test" : "msg.connecting";
         st_.spectrumDbm.assign(c.totalChannels(), -150.f);
     }
     stop_ = false;
@@ -148,7 +148,7 @@ void Engine::loop(Config cfg, bool test) {
             publish([&](Status& s) {
                 s.connected = false;
                 s.level = 0;
-                s.message = "Anslutningen till RTL-SDR tappades – försöker igen…";
+                s.message = "msg.lost";
             });
             sleepMs(500);
             continue;

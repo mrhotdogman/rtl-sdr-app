@@ -20,7 +20,7 @@ public:
     bool setGain(double db) override { gain_ = db; return true; }
     bool read(uint8_t* buf, size_t n) override;
     void drain(double ms) override;
-    std::string info() const override { return "Simulator (testläge)"; }
+    std::string info() const override { return "msg.sim_ready"; }
     double simDistance() override;
 
 private:

@@ -20,13 +20,13 @@ using Clock = std::chrono::steady_clock;
 bool RtlTcpSource::open(std::string& err) {
     close();
     fd_ = ::socket(AF_INET, SOCK_STREAM, 0);
-    if (fd_ < 0) { err = "Kunde inte skapa socket"; return false; }
+    if (fd_ < 0) { err = "msg.socket"; return false; }
 
     sockaddr_in addr{};
     addr.sin_family = AF_INET;
     addr.sin_port = htons((uint16_t)cfg_.port);
     if (inet_pton(AF_INET, cfg_.host.c_str(), &addr.sin_addr) != 1) {
-        err = "Ogiltig adress: " + cfg_.host;
+        err = "msg.bad_address|" + cfg_.host;
         close();
         return false;
     }
@@ -35,7 +35,7 @@ bool RtlTcpSource::open(std::string& err) {
     fcntl(fd_, F_SETFL, flags | O_NONBLOCK);
     int r = ::connect(fd_, (sockaddr*)&addr, sizeof(addr));
     if (r < 0 && errno != EINPROGRESS) {
-        err = "Ingen RTL-SDR-drivrutin hittades på " + cfg_.host + ":" + std::to_string(cfg_.port);
+        err = "msg.driver_missing|" + cfg_.host + ":" + std::to_string(cfg_.port);
         close();
         return false;
     }
@@ -45,8 +45,7 @@ bool RtlTcpSource::open(std::string& err) {
         int soerr = 0;
         socklen_t sl = sizeof(soerr);
         if (pr <= 0 || getsockopt(fd_, SOL_SOCKET, SO_ERROR, &soerr, &sl) != 0 || soerr != 0) {
-            err = "Starta RTL-SDR-drivrutinen (rtl_tcp på " + cfg_.host + ":" +
-                  std::to_string(cfg_.port) + ")";
+            err = "msg.driver_missing|" + cfg_.host + ":" + std::to_string(cfg_.port);
             close();
             return false;
         }
@@ -60,7 +59,7 @@ bool RtlTcpSource::open(std::string& err) {
 
     uint8_t hdr[12];
     if (!readFull(hdr, 12, 3000) || std::memcmp(hdr, "RTL0", 4) != 0) {
-        err = "Svar från porten är inte rtl_tcp (ingen RTL0-header)";
+        err = "msg.not_rtltcp";
         close();
         return false;
     }
@@ -72,7 +71,7 @@ bool RtlTcpSource::open(std::string& err) {
               sendCmd(0x08, 0);                             // RTL-AGC av
     if (ok && cfg_.ppm != 0) ok = sendCmd(0x05, (uint32_t)cfg_.ppm);
     if (!ok) {
-        err = "Kunde inte konfigurera rtl_tcp";
+        err = "msg.config_failed";
         close();
         return false;
     }
@@ -131,7 +130,7 @@ void RtlTcpSource::drain(double ms) {
 }
 
 std::string RtlTcpSource::info() const {
-    const char* t = "okänd tuner";
+    const char* t = "?";
     switch (tunerType_) {
         case 1: t = "E4000"; break;
         case 2: t = "FC0012"; break;
@@ -140,7 +139,7 @@ std::string RtlTcpSource::info() const {
         case 5: t = "R820T"; break;   // RTL-SDR Blog V3
         case 6: t = "R828D"; break;   // RTL-SDR Blog V4
     }
-    return std::string("RTL-SDR ansluten (") + t + ")";
+    return std::string("msg.connected|") + t;
 }
 
 }  // namespace rakel

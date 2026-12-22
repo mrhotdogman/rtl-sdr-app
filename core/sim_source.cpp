@@ -89,7 +89,7 @@ bool SimSource::read(uint8_t* out, size_t n) {
         for (int k = 0; k < kSub; ++k) {
             double ph = uni_(rng_) * 2.0 * kPi;
             pr[k] = std::cos(ph); pi_[k] = std::sin(ph);
-            double w = 2.0 * kPi * (off + (k - (kSub - 1) / 2.0) * 1500.0) / fs;
+            double w = 2.0 * kPi * (off + (k - (kSub - 1) / 2.0) * (cfg_.channelHz * 0.06)) / fs;
             rr[k] = std::cos(w); ri[k] = std::sin(w);
         }
     }

@@ -3,6 +3,14 @@
 
     <!-- Localhost-socket mot RTL-SDR-drivrutinen (rtl_tcp) -->
     <uses-permission android:name="android.permission.INTERNET" />
+
+    <!-- Bakgrundsmätning som förgrundstjänst med notis -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Android 16 Live Updates (Samsung One UI 8 Now Bar) -->
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.VIBRATE" />
 
     <!-- Så att vi kan starta drivrutinsappen (Android 11+ paketsynlighet) -->
@@ -18,11 +26,21 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:launchMode="singleTop"
             android:screenOrientation="portrait">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <service
+            android:name=".MonitorService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Continuous measurement of radio signal level (RTL-SDR) with ongoing level notification" />
+        </service>
     </application>
 </manifest>

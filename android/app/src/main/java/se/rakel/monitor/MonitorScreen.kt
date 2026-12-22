@@ -9,6 +9,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,17 +29,22 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,6 +56,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -58,12 +65,42 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 private val Muted = Color(0xFF8A97A6)
 
+private fun fmt(d: Double): String = d.toString().removeSuffix(".0")
+
+private fun bandRange(b: Band): String = "${fmt(b.startMHz)}–${fmt(b.stopMHz)} MHz · ${fmt(b.channelKHz)} kHz"
+
 @Composable
-fun MonitorScreen(vm: MonitorViewModel, onLaunchDriver: () -> Unit) {
+fun MonitorScreen(vm: MonitorViewModel, onStart: (Boolean) -> Unit, onLaunchDriver: () -> Unit) {
     val st by vm.state.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
+    val lang = I18n.resolve(settings.language)
+
+    CompositionLocalProvider(LocalLang provides lang) {
+        MonitorContent(
+            st = st,
+            settings = settings,
+            onSettings = vm::updateSettings,
+            onStart = onStart,
+            onStop = vm::stop,
+            onLaunchDriver = onLaunchDriver,
+        )
+    }
+}
+
+@Composable
+private fun MonitorContent(
+    st: RakelState,
+    settings: AppSettings,
+    onSettings: (AppSettings) -> Unit,
+    onStart: (Boolean) -> Unit,
+    onStop: () -> Unit,
+    onLaunchDriver: () -> Unit,
+) {
+    val lang = LocalLang.current
     var showSettings by remember { mutableStateOf(false) }
-    var testMode by remember { mutableStateOf(false) }
+    var showRegion by remember { mutableStateOf(false) }
+    var testMode by remember { mutableStateOf(st.running && st.testMode) }
+    val band = settings.activeBand()
 
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(
@@ -75,49 +112,64 @@ fun MonitorScreen(vm: MonitorViewModel, onLaunchDriver: () -> Unit) {
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Header(st, onSettings = { showSettings = true })
+            Header(
+                st = st,
+                languageSetting = settings.language,
+                onLanguage = { onSettings(settings.copy(language = it)) },
+                onSettings = { showSettings = true },
+            )
             WarningBanner(st)
 
             Panel { LevelDots(st.level) }
 
             Readout(st)
 
+            // Land / frekvenser
+            Panel {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(tr("band_title"), color = Muted, fontSize = 12.sp)
+                        val title = if (settings.regionId == Regions.CUSTOM_ID) tr("region_custom") else
+                            Regions.find(settings.regionId)?.let { "${it.displayName(lang)} · ${it.system}" } ?: ""
+                        Text(title, fontWeight = FontWeight.SemiBold)
+                        Text("${tr(band.labelKey)}\n${bandRange(band)}", color = Muted, fontSize = 12.sp)
+                    }
+                    OutlinedButton(onClick = { showRegion = true }, shape = RoundedCornerShape(12.dp)) {
+                        Text(tr("band_change"))
+                    }
+                }
+            }
+
             Panel {
                 Text(
-                    "Spektrum ${"%.0f".format(settings.bandStartMHz)}–${"%.0f".format(settings.bandStopMHz)} MHz · 25 kHz-kanaler",
+                    tr("spectrum_title", fmt(band.startMHz), fmt(band.stopMHz), fmt(band.channelKHz)),
                     color = Muted, fontSize = 12.sp,
                 )
                 Spectrum(st.spectrum, settings.levels)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("${"%.0f".format(settings.bandStartMHz)} MHz", color = Muted, fontSize = 11.sp)
-                    Text("${"%.0f".format(settings.bandStopMHz)} MHz", color = Muted, fontSize = 11.sp)
+                    Text("${fmt(band.startMHz)} MHz", color = Muted, fontSize = 11.sp)
+                    Text("${fmt(band.stopMHz)} MHz", color = Muted, fontSize = 11.sp)
                 }
             }
 
             Panel {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("Testläge", fontWeight = FontWeight.SemiBold)
-                        Text(
-                            "Simulerar bilar med RAKEL som närmar sig och kör förbi – testar att appen och mätkedjan fungerar utan dongel.",
-                            color = Muted, fontSize = 12.sp,
-                        )
+                        Text(tr("test_title"), fontWeight = FontWeight.SemiBold)
+                        Text(tr("test_desc"), color = Muted, fontSize = 12.sp)
                     }
                     Switch(
                         checked = testMode,
                         onCheckedChange = {
                             testMode = it
-                            if (st.running) {
-                                vm.stop()
-                                vm.start(it)
-                            }
+                            if (st.running) onStart(it) // startar om tjänsten i valt läge
                         },
                     )
                 }
             }
 
             Button(
-                onClick = { if (st.running) vm.stop() else vm.start(testMode) },
+                onClick = { if (st.running) onStop() else onStart(testMode) },
                 modifier = Modifier.fillMaxWidth().height(56.dp),
                 shape = RoundedCornerShape(14.dp),
                 colors = if (st.running)
@@ -125,7 +177,7 @@ fun MonitorScreen(vm: MonitorViewModel, onLaunchDriver: () -> Unit) {
                 else ButtonDefaults.buttonColors(),
             ) {
                 Text(
-                    if (st.running) "STOPPA" else if (testMode) "STARTA TESTLÄGE" else "STARTA MÄTNING",
+                    if (st.running) tr("btn_stop") else if (testMode) tr("btn_start_test") else tr("btn_start"),
                     fontWeight = FontWeight.Bold, fontSize = 16.sp,
                 )
             }
@@ -135,21 +187,28 @@ fun MonitorScreen(vm: MonitorViewModel, onLaunchDriver: () -> Unit) {
                     onClick = onLaunchDriver,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp),
-                ) { Text("Öppna RTL-SDR-drivrutin") }
-                Text(
-                    "1. Koppla RTL-SDR (V3/V4) via OTG-adapter.\n" +
-                        "2. Öppna drivrutinen och starta den på port ${settings.port}.\n" +
-                        "3. Kom tillbaka hit och tryck STARTA MÄTNING.",
-                    color = Muted, fontSize = 12.sp,
-                )
+                ) { Text(tr("btn_driver")) }
+                Text(tr("steps_help", settings.port), color = Muted, fontSize = 12.sp)
             }
 
             Text(
-                "Appen mäter endast signalnivå per 25 kHz-kanal. Inget innehåll avkodas.",
+                tr("footer_note"),
                 color = Muted, fontSize = 11.sp, textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
+    }
+
+    if (showRegion) {
+        RegionDialog(
+            s = settings,
+            onDismiss = { showRegion = false },
+            onSave = {
+                onSettings(it)
+                showRegion = false
+                if (st.running) onStart(testMode)
+            },
+        )
     }
 
     if (showSettings) {
@@ -157,12 +216,9 @@ fun MonitorScreen(vm: MonitorViewModel, onLaunchDriver: () -> Unit) {
             s = settings,
             onDismiss = { showSettings = false },
             onSave = {
-                vm.updateSettings(it)
+                onSettings(it)
                 showSettings = false
-                if (st.running) {
-                    vm.stop()
-                    vm.start(testMode)
-                }
+                if (st.running) onStart(testMode)
             },
         )
     }
@@ -181,13 +237,19 @@ private fun Panel(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun Header(st: RakelState, onSettings: () -> Unit) {
+private fun Header(
+    st: RakelState,
+    languageSetting: String,
+    onLanguage: (String) -> Unit,
+    onSettings: () -> Unit,
+) {
     val (label, color) = when {
-        !st.running -> "STOPPAD" to Muted
-        st.testMode -> "TESTLÄGE" to Color(0xFF4FC3F7)
-        st.connected -> "ANSLUTEN" to Color(0xFF66BB6A)
-        else -> "VÄNTAR PÅ RTL-SDR" to Color(0xFFFFB300)
+        !st.running -> tr("status_stopped") to Muted
+        st.testMode -> tr("status_test") to Color(0xFF4FC3F7)
+        st.connected -> tr("status_connected") to Color(0xFF66BB6A)
+        else -> tr("status_waiting") to Color(0xFFFFB300)
     }
+    var menu by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text("RAKEL Monitor", fontSize = 24.sp, fontWeight = FontWeight.Bold)
@@ -196,28 +258,40 @@ private fun Header(st: RakelState, onSettings: () -> Unit) {
                 Text("  $label", color = color, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             }
         }
+        Box {
+            TextButton(onClick = { menu = true }) {
+                Text("🌐 ${LocalLang.current.uppercase()}", color = Muted, fontWeight = FontWeight.SemiBold)
+            }
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                DropdownMenuItem(
+                    text = { Text("Auto" + if (languageSetting == "auto") "  ✓" else "") },
+                    onClick = { menu = false; onLanguage("auto") },
+                )
+                I18n.languages.forEach { l ->
+                    DropdownMenuItem(
+                        text = { Text(l.nativeName + if (languageSetting == l.code) "  ✓" else "") },
+                        onClick = { menu = false; onLanguage(l.code) },
+                    )
+                }
+            }
+        }
         IconButton(onClick = onSettings) {
-            Icon(Icons.Default.Settings, contentDescription = "Inställningar", tint = Muted)
+            Icon(Icons.Default.Settings, contentDescription = tr("settings_title"), tint = Muted)
         }
     }
 }
 
 @Composable
 private fun WarningBanner(st: RakelState) {
-    val (text, color) = when {
-        !st.running -> "Mätningen är inte igång" to UnlitColor
-        st.level == 0 -> (if (st.connected) "Ingen RAKEL-signal i närheten" else st.message) to UnlitColor
-        st.level == 1 -> "NIVÅ 1 · RAKEL-sändning upptäckt i området" to LevelColors[0]
-        st.level == 2 -> "NIVÅ 2 · RAKEL-radio närmar sig – var uppmärksam" to LevelColors[1]
-        st.level == 3 -> "NIVÅ 3 · Fordon nära – se dig för!" to LevelColors[2]
-        else -> "NIVÅ 4 · MYCKET NÄRA – fordon med RAKEL strax intill!" to LevelColors[3]
-    }
+    val lang = LocalLang.current
+    val text = bannerFor(lang, st)
     val lit = st.running && st.level > 0
+    val color = if (lit) LevelColors[st.level - 1] else UnlitColor
     Box(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .background(if (lit) color else UnlitColor)
+            .background(color)
             .padding(horizontal = 16.dp, vertical = 14.dp),
     ) {
         Text(
@@ -282,8 +356,9 @@ private fun Dot(index: Int, lit: Boolean, pulsing: Boolean, pulse: Float) {
 
 @Composable
 private fun Readout(st: RakelState) {
+    val lang = LocalLang.current
     val has = st.running && st.sweeps > 0
-    val big = if (has) "%.1f".format(st.bestDbm) else "—"
+    val big = if (has) num(st.bestDbm.toDouble(), 1) else "—"
     Panel {
         Row(verticalAlignment = Alignment.Bottom) {
             Text(big, fontSize = 56.sp, fontWeight = FontWeight.Bold)
@@ -291,29 +366,31 @@ private fun Readout(st: RakelState) {
         }
         if (has) {
             val trend = when (st.trend) {
-                1 -> "▲ Närmar sig"
-                -1 -> "▼ Avlägsnar sig"
-                else -> if (st.level > 0) "● Stabil" else ""
+                1 -> tr("trend_closer")
+                -1 -> tr("trend_away")
+                else -> if (st.level > 0) tr("trend_stable") else ""
             }
-            if (trend.isNotEmpty()) Text(trend, fontWeight = FontWeight.SemiBold,
-                color = when (st.trend) { 1 -> LevelColors[2]; -1 -> Color(0xFF66BB6A); else -> Muted })
+            if (trend.isNotEmpty()) Text(
+                trend, fontWeight = FontWeight.SemiBold,
+                color = when (st.trend) { 1 -> LevelColors[2]; -1 -> Color(0xFF66BB6A); else -> Muted },
+            )
             Text(
-                "${"%.4f".format(st.bestFreqMHz)} MHz   ·   SNR ${"%.0f".format(st.snrDb)} dB",
+                tr("snr_line", I18n.num(lang, st.bestFreqMHz, 4), num(st.snrDb.toDouble(), 0)),
                 color = Muted, fontSize = 13.sp,
             )
             Text(
-                "Brus ${"%.0f".format(st.noiseDbm)} dBm   ·   Förstärkning ${"%.1f".format(st.gainDb)} dB",
+                tr("noise_line", num(st.noiseDbm.toDouble(), 0), num(st.gainDb.toDouble(), 1)),
                 color = Muted, fontSize = 12.sp,
             )
             if (st.testMode && st.simDistanceM >= 0) {
                 val d = st.simDistanceM
-                val txt = if (d >= 1000f) "${"%.1f".format(d / 1000f)} km" else "${d.toInt()} m"
-                Text("Simulerat fordon på ca $txt", color = Color(0xFF4FC3F7), fontSize = 13.sp)
+                val txt = if (d >= 1000f) "${num(d / 1000.0, 1)} km" else "${d.toInt()} m"
+                Text(tr("sim_distance", txt), color = Color(0xFF4FC3F7), fontSize = 13.sp)
             }
         } else if (st.running) {
-            Text(st.message, color = Muted, fontSize = 13.sp)
+            Text(I18n.engineMessage(lang, st.message), color = Muted, fontSize = 13.sp)
         } else {
-            Text("Tryck på STARTA för att börja mäta", color = Muted, fontSize = 13.sp)
+            Text(tr("readout_idle"), color = Muted, fontSize = 13.sp)
         }
     }
 }
@@ -352,55 +429,157 @@ private fun Spectrum(values: FloatArray, thresholds: List<Float>) {
     }
 }
 
+// ---------------------------------------------------------------- Land och frekvenser
+
+@Composable
+private fun RadioRow(selected: Boolean, label: String, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = null)
+        Text(label, Modifier.padding(start = 10.dp), fontSize = 14.sp)
+    }
+}
+
+@Composable
+private fun RegionDialog(s: AppSettings, onDismiss: () -> Unit, onSave: (AppSettings) -> Unit) {
+    val lang = LocalLang.current
+    var cur by remember { mutableStateOf(s) }
+    var cStart by remember { mutableStateOf(fmt(s.customStartMHz.toDouble())) }
+    var cStop by remember { mutableStateOf(fmt(s.customStopMHz.toDouble())) }
+    var cChan by remember { mutableStateOf(fmt(s.customChannelKHz.toDouble())) }
+    val isCustom = cur.regionId == Regions.CUSTOM_ID
+    val region = Regions.find(cur.regionId)
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(tr("region_dialog_title")) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(tr("region_country_title"), fontWeight = FontWeight.SemiBold)
+                Regions.all.forEach { r ->
+                    RadioRow(
+                        selected = cur.regionId == r.id,
+                        label = "${r.displayName(lang)} · ${r.system}",
+                    ) { cur = cur.copy(regionId = r.id, bandId = r.bands.first().id) }
+                }
+                RadioRow(selected = isCustom, label = tr("region_custom")) {
+                    cur = cur.copy(regionId = Regions.CUSTOM_ID)
+                }
+
+                HorizontalDivider(Modifier.padding(vertical = 8.dp))
+
+                if (isCustom) {
+                    OutlinedTextField(
+                        value = cStart, onValueChange = { cStart = it }, label = { Text(tr("custom_start")) },
+                        singleLine = true, modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = cStop, onValueChange = { cStop = it }, label = { Text(tr("custom_stop")) },
+                        singleLine = true, modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = cChan, onValueChange = { cChan = it }, label = { Text(tr("custom_channel")) },
+                        singleLine = true, modifier = Modifier.fillMaxWidth(),
+                    )
+                } else if (region != null) {
+                    Text(tr("region_band_title"), fontWeight = FontWeight.SemiBold)
+                    region.bands.forEach { b ->
+                        RadioRow(
+                            selected = cur.bandId == b.id,
+                            label = "${tr(b.labelKey)}\n${bandRange(b)}",
+                        ) { cur = cur.copy(bandId = b.id) }
+                    }
+                }
+                Text(tr("region_disclaimer"), color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                fun parse(t: String, d: Float) = t.trim().replace(',', '.').toFloatOrNull() ?: d
+                onSave(
+                    cur.copy(
+                        customStartMHz = parse(cStart, cur.customStartMHz),
+                        customStopMHz = parse(cStop, cur.customStopMHz),
+                        customChannelKHz = parse(cChan, cur.customChannelKHz),
+                    )
+                )
+            }) { Text(tr("btn_save")) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("btn_cancel")) } },
+    )
+}
+
 // ---------------------------------------------------------------- Inställningar
 
 @Composable
-private fun SettingsDialog(s: Settings, onDismiss: () -> Unit, onSave: (Settings) -> Unit) {
+private fun SettingsDialog(s: AppSettings, onDismiss: () -> Unit, onSave: (AppSettings) -> Unit) {
+    val ctx = LocalContext.current
     var cur by remember { mutableStateOf(s) }
     var portText by remember { mutableStateOf(s.port.toString()) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Inställningar") },
+        title = { Text(tr("settings_title")) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Varningsnivåer (dBm per 25 kHz-kanal)", fontWeight = FontWeight.SemiBold)
+                Text(tr("set_levels"), fontWeight = FontWeight.SemiBold)
                 for (i in 0..3) {
                     SliderRow(
-                        label = "Plupp ${i + 1}: ${"%.0f".format(cur.levels[i])} dBm",
+                        label = tr("set_plupp", i + 1, num(cur.levels[i].toDouble(), 0)),
                         value = cur.levels[i], range = -130f..-40f,
                     ) { nv -> cur = cur.copy(levels = cur.levels.toMutableList().also { it[i] = nv }) }
                 }
-                SliderRow("Minsta SNR: ${"%.0f".format(cur.minSnrDb)} dB", cur.minSnrDb, 3f..20f) {
+                SliderRow(tr("set_snr", num(cur.minSnrDb.toDouble(), 0)), cur.minSnrDb, 3f..20f) {
                     cur = cur.copy(minSnrDb = it)
                 }
-                SliderRow("dBm-kalibrering: ${"%.0f".format(cur.calOffsetDb)} dB", cur.calOffsetDb, -60f..0f) {
+                SliderRow(tr("set_cal", num(cur.calOffsetDb.toDouble(), 0)), cur.calOffsetDb, -60f..0f) {
                     cur = cur.copy(calOffsetDb = it)
                 }
-                SwitchRow("Automatisk förstärkning", cur.autoGain) { cur = cur.copy(autoGain = it) }
+                SwitchRow(tr("set_agc"), cur.autoGain) { cur = cur.copy(autoGain = it) }
                 if (!cur.autoGain) {
-                    SliderRow("Förstärkning: ${"%.1f".format(cur.gainDb)} dB", cur.gainDb, 0f..49.6f) {
+                    SliderRow(tr("set_gain", num(cur.gainDb.toDouble(), 1)), cur.gainDb, 0f..49.6f) {
                         cur = cur.copy(gainDb = it)
                     }
                 }
-                SwitchRow("Nedlänk 390–395 MHz (basstationer)", cur.downlink) { cur = cur.copy(downlink = it) }
-                SwitchRow("Vibration", cur.vibration) { cur = cur.copy(vibration = it) }
-                SwitchRow("Ljud", cur.sound) { cur = cur.copy(sound = it) }
+
+                HorizontalDivider(Modifier.padding(vertical = 6.dp))
+                Text(tr("bg_title"), fontWeight = FontWeight.SemiBold)
+                SwitchRow(tr("set_alerts"), cur.alerts) { cur = cur.copy(alerts = it) }
+                Text(tr("set_alerts_hint"), color = Muted, fontSize = 11.sp)
+                OutlinedButton(onClick = { SystemSettings.notifications(ctx) }, modifier = Modifier.fillMaxWidth()) {
+                    Text(tr("btn_notif_settings"))
+                }
+                OutlinedButton(onClick = { SystemSettings.liveNotifications(ctx) }, modifier = Modifier.fillMaxWidth()) {
+                    Text(tr("btn_live_settings"))
+                }
+                OutlinedButton(onClick = { SystemSettings.battery(ctx) }, modifier = Modifier.fillMaxWidth()) {
+                    Text(tr("btn_battery"))
+                }
+                Text(tr("bg_hint"), color = Muted, fontSize = 11.sp)
+
+                HorizontalDivider(Modifier.padding(vertical = 6.dp))
                 OutlinedTextField(
                     value = cur.host, onValueChange = { cur = cur.copy(host = it.trim()) },
-                    label = { Text("rtl_tcp-adress") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                    label = { Text(tr("set_host")) }, singleLine = true, modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
                     value = portText, onValueChange = { portText = it.filter(Char::isDigit).take(5) },
-                    label = { Text("rtl_tcp-port") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                    label = { Text(tr("set_port")) }, singleLine = true, modifier = Modifier.fillMaxWidth(),
                 )
-                TextButton(onClick = { cur = Settings(); portText = "1234" }) { Text("Återställ standard") }
+                TextButton(onClick = {
+                    cur = AppSettings(language = cur.language, regionId = cur.regionId, bandId = cur.bandId)
+                    portText = "1234"
+                }) { Text(tr("set_reset")) }
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSave(cur.copy(port = portText.toIntOrNull() ?: cur.port)) }) { Text("Spara") }
+            TextButton(onClick = { onSave(cur.copy(port = portText.toIntOrNull() ?: cur.port)) }) {
+                Text(tr("btn_save"))
+            }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Avbryt") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("btn_cancel")) } },
     )
 }
 

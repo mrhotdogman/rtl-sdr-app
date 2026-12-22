@@ -10,6 +10,13 @@ C++-baserad RAKEL-detektor för RTL-SDR (V3/V4) kopplad till en Android-telefon.
 - Varje steg uppåt ger egen vibration/ton, allt mer påträngande. Nivå 4 upprepas.
 - Autogain sänker förstärkningen vid klippning så att nära fordon inte överstyr.
 
+## Nytt i version 2
+- **Språk:** engelska, svenska, norska, danska, finska, tyska, franska, spanska, italienska, nederländska och polska. Välj via 🌐-knappen i appens huvud (Auto följer telefonen). Även notisen följer språket.
+- **Länder och frekvenser:** knappen *Ändra* på huvudskärmen. Förinställningar för SE (RAKEL), NO (Nødnett), DK (SINE), FI (VIRVE), DE (BOS), AT, NL (C2000, 380–386,5/390–396,5), BE (ASTRID), GB (Airwave), IE, generiskt europeiskt blåljusband och civil TETRA 410–430 MHz. *Eget område* låter dig ange start, stopp och kanalbredd (t.ex. 12,5 kHz). Banden är typiska/harmoniserade tilldelningar (ECC/DEC/(08)05) – kontrollera nationell frekvensplan.
+- **Bakgrund:** mätningen körs i en förgrundstjänst (notistyp *specialUse*) med wakelock och fortsätter med skärmen av eller appen stängd.
+- **Notis:** pågående notis med statusfältsikon i form av 4 staplar, pluppar (●●○○) och dBm i titeln, samt Stoppa-knapp. Varje nivå ger även en egen varningsnotis med eget ljud och vibration (separat notiskanal per nivå, ändringsbar i systemets notisinställningar).
+- **Samsung Now Bar:** notisen begär Android 16 *Live Updates* (`requestPromotedOngoing`, statuschip = pluppar). Kräver One UI 8 (Android 16) och att *Live-notiser* är tillåtna för appen (Inställningar > Live-notiser/Now Bar-knappen i appen). Äldre versioner visar en vanlig pågående notis.
+
 ## Testläge
 Simulerar en bil med RAKEL som närmar sig, kör förbi och försvinner (42 s, ny kanal varje varv). Riktiga IQ-sampel genereras och går genom hela kedjan (FFT, autogain, nivåer, varningar). Fungerar utan dongel.
 
@@ -32,7 +39,7 @@ dBm = dBFS − tunerförstärkning + kalibrering (standard -30 dB, ungefärlig).
 
 ## Status
 - C++-kärnan kompilerad utan varningar; simulatorns självtest godkänt (nivå 1–4 nås stegvis, tillbaka till 0).
-- JNI-bryggan syntaxkontrollerad. Kotlin/Compose-appen och Gradle-bygget är **inte byggda eller körda** (ingen Android SDK i min miljö).
+- JNI-bryggan syntaxkontrollerad. Kotlin-filerna är syntaxkontrollerade med en parser och alla översättningsnycklar verifierade, men Kotlin/Compose-appen och Gradle-bygget är **inte kompilerade eller körda** (ingen Android SDK i min miljö). Now Bar/Live Updates och notisljud är oprövade på riktig Samsung-telefon.
 - Fråga/lagstiftning: appen avkodar inget innehåll, bara signalnivå. Använd som varningshjälp, inte som säkerhetsfunktion.
 
 ## Bygge via GitHub Actions
